@@ -73,6 +73,11 @@ fn a_python_workspace_loads_without_conversion() {
     assert_eq!(loaded.config.display.height, 900);
     assert!(!loaded.config.display.fullscreen);
     assert_eq!(loaded.config.camera.usb_index, 2);
+    assert_eq!(
+        loaded.config.camera.usb_id,
+        Some(yet_stim::UsbId::new(0x1908, 0x2311)),
+        "a Python workspace targets the reference Yet camera by USB identity"
+    );
     assert_eq!(loaded.config.presenter.overlay, OverlayMode::Off);
     assert_eq!(loaded.experiment.id, "Demo");
     assert_eq!(loaded.experiment.experimenter.as_deref(), Some("MS"));
@@ -178,6 +183,10 @@ fullscreen = true
     assert_eq!(loaded.config.display.presenter_monitor, 1);
     assert_eq!(loaded.config.display.width, 1440);
     assert_eq!(loaded.config.camera.usb_index, 2);
+    assert_eq!(
+        loaded.config.camera.usb_id,
+        Some(yet_stim::UsbId::new(0x1908, 0x2311))
+    );
 }
 
 #[test]
@@ -202,6 +211,10 @@ usb_index = 5
     let loaded = load(dir.path());
 
     assert_eq!(loaded.config.camera.usb_index, 5);
+    assert_eq!(
+        loaded.config.camera.usb_id, None,
+        "an explicit index keeps the legacy USB identity out of the way"
+    );
 }
 
 #[test]

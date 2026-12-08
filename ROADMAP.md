@@ -156,10 +156,17 @@ The detailed sprint plan is in [`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md).
   license and Apache notice files, package excludes for repository-only tests,
   and the crates.io dry run. `cargo publish --workspace` publishes the four
   crates in dependency order.
-- **Next:** the `yet-zero` 0.1.1 Windows 11 compatibility patch (solo, because
-  no library crate changed), Windows/macOS runtime validation, the 60-minute
-  overlay soak and the 2–3-person pilot. If a library crate changes first,
-  make it a workspace 0.2.0 release instead.
+- **Camera identity hardening (2026-12-07)** — `[camera] usb_id` selects a
+  camera by USB vendor/product, so `/dev/videoN` renumbering cannot point a
+  workspace at the wrong node. Python workspaces default to the reference
+  GEMBIRD/AppoTech Yet identity (`1908:2311`); `usb_index` stays the fallback.
+  On Linux, a UVC metadata node redirects to the capture node of the same
+  physical camera. Verified on the lab machine: the legacy workspace with
+  `USB,1` now opens the Yet on `/dev/video2`.
+- **Next:** the 0.2.0 workspace release (camera identity and UVC metadata-node
+  handling) is prepared; publish in the order `yet-core` → `yet-stim` →
+  `yet-egui` → `yet-zero`. Windows/macOS runtime validation, the 60-minute
+  overlay soak and the 2–3-person pilot remain hardware gates.
 
 ## Post-v1
 

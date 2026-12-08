@@ -498,7 +498,8 @@ height = 2560
 fullscreen = true
 
 [camera]
-usb_index = 2                 # the GEMBIRD/Yet camera on this workstation
+usb_id = "1908:2311"          # stable USB identity of the GEMBIRD/Yet camera
+usb_index = 2                 # fallback when the USB identity is not found
 width = 640
 height = 480
 fps = 30
@@ -509,9 +510,14 @@ eye_region = [0.05, 0.275, 0.9, 0.45]   # 2:1, 90% width, centered
 The Yet camera is the **GEMBIRD/AppoTech UVC** device, usually `/dev/video2`; it
 advertises YUYV only at 640×480 and sustained 25.6 fps in the SPK-5 measurement.
 `/dev/video0` is the StreamCam, which is faster in MJPG but is not the tracker
-camera. Device indices can move across reboots. Use `yet-zero devices` or the
-console **Camera** selector to see the current names and indices; `--device N`
-preselects an index for a run.
+camera. Device indices can move across reboots. `usb_id` selects the camera by
+its stable USB vendor/product identity (on Linux), so the Yet camera is found
+even when its node number changes; `usb_index` remains the fallback. Each UVC
+camera also exposes a metadata node with no video formats (for example
+`/dev/video3` for the Yet camera). Selecting such a node is redirected to the
+capture node of the same camera. Use `yet-zero devices` or the console
+**Camera** selector to see the current names, indices and USB identities;
+`--device N` preselects an index for a run.
 
 ```sh
 # List cameras as index, name and device path.

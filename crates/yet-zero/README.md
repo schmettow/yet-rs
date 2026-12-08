@@ -148,12 +148,16 @@ yet-zero devices
 yet-zero camera examples/demo --seconds 3
 ```
 
-`devices` prints camera indices and names. `camera` prints the negotiated
-format, frame rate and the last Quadbright means. Use `--device N` to select a
-camera.
+`devices` prints camera indices, names and USB identities. `camera` prints the
+negotiated format, frame rate and the last Quadbright means. Use `--device N`
+to select a camera.
 
 The project was developed with the GEMBIRD/AppoTech UVC "Yet" camera (YUYV,
-640×480). Other UVC webcams can work; check the negotiated format with
+640×480). Set `usb_id = "1908:2311"` in `[camera]` to select it by stable USB
+identity instead of the `/dev/videoN` number; `usb_index` is the fallback. If
+an index names the camera's metadata node, the adapter opens the capture node
+of the same camera instead. Other UVC webcams can work; check the negotiated
+format with
 `yet-zero camera`. `format = "auto"` tries gray, then YUYV, then MJPEG and
 uses the closest available resolution and frame rate. Forcing a format the
 device does not expose (for example `format = "mjpeg"` on a YUYV-only camera)

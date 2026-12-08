@@ -7,6 +7,57 @@ This project is pre-1.0 and follows semantic versioning for its public crates.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+Stable camera selection by USB identity and correct handling of UVC metadata
+nodes.
+
+### Added
+
+- **Stable camera selection by USB identity.** `[camera] usb_id = "1908:2311"`
+  selects the GEMBIRD/AppoTech Yet camera by USB vendor/product ID instead of
+  the `/dev/videoN` number, which can change across reboots and USB reconnects.
+  Legacy Python workspaces (which only carry the unstable `USB` number in
+  `Config.csv`) now target the reference Yet camera by identity as well.
+  `usb_index` remains the fallback and `--device N` still overrides both.
+  `yet-zero devices` prints the USB identity of each camera.
+
+### Fixed
+
+- **A UVC metadata node is no longer reported as a camera without formats.**
+  UVC cameras expose a video-capture node and a metadata node; selecting the
+  latter (for example `/dev/video3` for the Yet camera, or `/dev/video1` for the
+  StreamCam on the lab machine) failed with
+  `has no supported format (available: )`. The Linux adapter now follows the
+  metadata node to the capture node of the same physical camera. If no capture
+  companion exists, the error names the node kind and lists the available
+  capture devices instead of printing an empty format list.
+
+### Quality
+
+- `cargo llvm-cov --workspace --all-features`: 58.04% region coverage
+  (10,719 of 18,469 regions), 65.35% function coverage (794 of 1,215
+  functions) and 57.61% line coverage (7,218 of 12,528 lines). Doctests are
+  not measured on stable Rust. The uncovered remainder is concentrated in the
+  GUI event loops, OS camera adapters, the Wayland layer-shell path and the
+  interactive CLI, which are exercised on hardware or by the ignored smoke
+  tests.
+- `cargo test --workspace --all-features`: 323 passed, 0 failed, 3 ignored
+  across 25 test binaries. The ignored tests require the real camera and an
+  audio output device.
+- Camera hardware check on the lab machine: the legacy workspace with
+  `Config.csv` `USB,1` opens the GEMBIRD/AppoTech Yet on `/dev/video2` (YUYV
+  640×480, frames captured); `/dev/video3` and `/dev/video1` redirect to the
+  capture nodes of their respective cameras.
+- `cargo fmt --check`, `cargo check --workspace --all-targets --all-features`,
+  `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
+  `cargo doc --no-deps --workspace --all-features`, `cargo package --list` for
+  all four crates and `cargo publish --dry-run --workspace` pass.
+- Publication order is `yet-core` → `yet-stim` → `yet-egui` → `yet-zero`.
+  Per-crate dry runs of the dependents are blocked until `yet-core` 0.2.0 and
+  the following crates are on crates.io; the workspace dry run exercises the
+  complete set against a temporary local registry.
+
 ## [0.1.1] - 2026-11-01
 
 Windows 11 compatibility, camera negotiation, and a fail-closed session gate.

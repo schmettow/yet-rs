@@ -38,7 +38,8 @@ pub use crate::calibration::{
 };
 pub use crate::config::{
     load as load_config, AppConfig, AudioConfig, CameraConfig, ConfigError, DisplayConfig,
-    OverlayConfig, OverlayMode, PreferredFormat, PresenterBackend, PresenterConfig,
+    OverlayConfig, OverlayMode, PreferredFormat, PresenterBackend, PresenterConfig, UsbId,
+    UsbIdError,
 };
 pub use crate::data::{DataError, DataSink, GazeSample, SessionIdentity};
 pub use crate::engine::{

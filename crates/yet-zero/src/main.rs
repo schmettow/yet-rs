@@ -120,9 +120,16 @@ fn run_plan(directory: &str) -> Result<(), CliError> {
         "Presenter backend: {} | overlay: {}",
         loaded.config.presenter.backend, loaded.config.presenter.overlay
     );
+    let usb = loaded
+        .config
+        .camera
+        .usb_id
+        .map(|id| format!(" usb_id={id}"))
+        .unwrap_or_default();
     println!(
-        "Camera: index={} {}x{} @ {} fps format={} roi={:?}",
+        "Camera: index={}{} {}x{} @ {} fps format={} roi={:?}",
         loaded.config.camera.usb_index,
+        usb,
         loaded.config.camera.width,
         loaded.config.camera.height,
         loaded.config.camera.fps,
@@ -367,7 +374,13 @@ fn run_devices() -> Result<(), CliError> {
         return Ok(());
     }
     for device in devices {
-        println!("{}: {} ({})", device.index, device.name, device.detail);
+        match device.usb_id {
+            Some(usb_id) => println!(
+                "{}: {} ({}) [{}]",
+                device.index, device.name, device.detail, usb_id
+            ),
+            None => println!("{}: {} ({})", device.index, device.name, device.detail),
+        }
     }
     Ok(())
 }

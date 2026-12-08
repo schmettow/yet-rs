@@ -126,8 +126,10 @@ It prints target coordinates but does not draw them.
 ## Known limitation: camera identity
 
 `usb_index` is a zero-based device index, not a USB ID. `/dev/videoN` ordering
-can change across reboots or USB reconnects. The Yet camera is currently
-`video2`; verify before a session:
+can change across reboots or USB reconnects. Prefer `usb_id = "1908:2311"` in
+`[camera]`, which selects the GEMBIRD/AppoTech Yet camera by USB identity and
+falls back to `usb_index`. The Yet camera is currently `video2`; the Node
+column below was measured before identity selection was added. Verify with:
 
 ```sh
 for v in /sys/class/video4linux/video*; do
@@ -135,8 +137,9 @@ for v in /sys/class/video4linux/video*; do
 done
 ```
 
-`yet-zero camera --device N` overrides the configured index for a single run. A
-name/USB-ID selector is a candidate for S6/S7.
+`yet-zero camera --device N` overrides the configured selector for a single
+run. The adapter also follows a UVC metadata node to the capture node of the
+same camera, so `/dev/video3` opens the Yet capture node on this machine.
 
 ## Cross-platform
 

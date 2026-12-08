@@ -134,6 +134,30 @@ fn zero_camera_resolution_is_rejected() {
 }
 
 #[test]
+fn a_stable_usb_id_loads_next_to_the_camera_index() {
+    let (_dir, path) =
+        write_config(&VALID.replace("usb_index = 0", "usb_index = 0\nusb_id = \"1908:2311\""));
+    let config = load_config(&path).unwrap();
+
+    assert_eq!(
+        config.camera.usb_id,
+        Some(yet_stim::UsbId::new(0x1908, 0x2311))
+    );
+    assert_eq!(config.camera.usb_id.unwrap().to_string(), "1908:2311");
+}
+
+#[test]
+fn an_invalid_usb_id_is_rejected() {
+    let (_dir, path) =
+        write_config(&VALID.replace("usb_index = 0", "usb_index = 0\nusb_id = \"1908\""));
+
+    assert!(matches!(
+        load_config(&path).unwrap_err(),
+        ConfigError::Toml { .. }
+    ));
+}
+
+#[test]
 fn an_unknown_camera_format_is_rejected() {
     let (_dir, path) =
         write_config(&VALID.replace("usb_index = 0", "usb_index = 0\nformat = \"bogus\""));

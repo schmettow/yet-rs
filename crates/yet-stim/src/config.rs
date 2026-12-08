@@ -50,13 +50,86 @@ pub struct DisplayConfig {
     pub fullscreen: bool,
 }
 
+/// USB vendor and product identity (`vendor:product`).
+///
+/// A USB ID is stable across `/dev/videoN` renumbering, unlike
+/// [`CameraConfig::usb_index`]. The Linux adapter uses it to find the capture
+/// node of the same physical camera.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UsbId {
+    /// USB vendor ID (`idVendor`).
+    pub vendor: u16,
+    /// USB product ID (`idProduct`).
+    pub product: u16,
+}
+
+/// A [`UsbId`] could not be parsed.
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+#[error("invalid USB ID `{value}`; expected `vendor:product` in hexadecimal, e.g. `1908:2311`")]
+pub struct UsbIdError {
+    /// The rejected input.
+    pub value: String,
+}
+
+impl UsbId {
+    /// Create a USB identity from vendor and product IDs.
+    pub const fn new(vendor: u16, product: u16) -> Self {
+        Self { vendor, product }
+    }
+
+    /// Parse a hexadecimal `vendor:product` string, e.g. `1908:2311`.
+    pub fn parse(value: &str) -> Result<Self, UsbIdError> {
+        let invalid = || UsbIdError {
+            value: value.to_owned(),
+        };
+        let (vendor, product) = value.split_once(':').ok_or_else(invalid)?;
+        let vendor = u16::from_str_radix(vendor.trim(), 16).map_err(|_| invalid())?;
+        let product = u16::from_str_radix(product.trim(), 16).map_err(|_| invalid())?;
+        Ok(Self { vendor, product })
+    }
+}
+
+impl fmt::Display for UsbId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04x}:{:04x}", self.vendor, self.product)
+    }
+}
+
+impl std::str::FromStr for UsbId {
+    type Err = UsbIdError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse(value)
+    }
+}
+
+impl<'de> Deserialize<'de> for UsbId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        value.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// Camera settings.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CameraConfig {
     /// Zero-based USB camera index.
+    ///
+    /// Device numbering can change across reboots and USB reconnects. Prefer
+    /// [`Self::usb_id`] when the camera has a stable USB identity.
     #[serde(default)]
     pub usb_index: usize,
+    /// Stable USB vendor/product selector, e.g. `"1908:2311"`.
+    ///
+    /// Takes precedence over [`Self::usb_index`] when the matching camera is
+    /// connected. Linux reports USB identities; other platforms fall back to
+    /// the index.
+    #[serde(default)]
+    pub usb_id: Option<UsbId>,
     /// Requested capture width.
     #[serde(default = "default_camera_width")]
     pub width: u32,
@@ -78,6 +151,7 @@ impl Default for CameraConfig {
     fn default() -> Self {
         Self {
             usb_index: 0,
+            usb_id: None,
             width: default_camera_width(),
             height: default_camera_height(),
             fps: default_camera_fps(),
@@ -416,4 +490,24 @@ pub fn load(path: impl AsRef<Path>) -> Result<AppConfig, ConfigError> {
     })?;
     config.validate()?;
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UsbId;
+
+    #[test]
+    fn a_usb_id_parses_hexadecimal_vendor_and_product() {
+        let id = UsbId::parse("1908:2311").unwrap();
+
+        assert_eq!(id, UsbId::new(0x1908, 0x2311));
+        assert_eq!(id.to_string(), "1908:2311");
+    }
+
+    #[test]
+    fn a_usb_id_rejects_missing_or_non_hexadecimal_parts() {
+        for value in ["1908", "1908:", ":2311", "1908:zzzz", "1908:2311:1", ""] {
+            assert!(UsbId::parse(value).is_err(), "accepted `{value}`");
+        }
+    }
 }

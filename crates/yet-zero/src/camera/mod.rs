@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use thiserror::Error;
 use yet_core::SessionTime;
-use yet_stim::config::PreferredFormat;
+use yet_stim::config::{PreferredFormat, UsbId};
 
 use yet_core::{EyeRegion, GrayFrame};
 
@@ -281,6 +281,8 @@ pub struct CameraDevice {
     pub name: String,
     /// Device path or backend identifier for diagnostics.
     pub detail: String,
+    /// Stable USB identity, when the platform reports one.
+    pub usb_id: Option<UsbId>,
 }
 
 /// List the cameras the platform reports.
@@ -290,6 +292,19 @@ pub struct CameraDevice {
 /// reported, not that enumeration failed.
 pub fn list_devices() -> Result<Vec<CameraDevice>, CameraError> {
     list_devices_platform()
+}
+
+/// Find the current capture-device index of a camera by its USB identity.
+///
+/// Node numbering can change across reboots and USB reconnects; the USB ID
+/// cannot. Returns `None` when the platform cannot report USB identities
+/// (macOS, Windows) or no connected capture device matches.
+pub fn resolve_usb_id(usb_id: UsbId) -> Option<usize> {
+    list_devices_platform()
+        .ok()?
+        .into_iter()
+        .find(|device| device.usb_id == Some(usb_id))
+        .map(|device| device.index as usize)
 }
 
 #[cfg(target_os = "linux")]
@@ -329,6 +344,7 @@ fn list_devices_platform() -> Result<Vec<CameraDevice>, CameraError> {
             index,
             name,
             detail: path.display().to_string(),
+            usb_id: usb_id_of(&path),
         });
     }
     found.sort_by_key(|device| device.index);
@@ -343,6 +359,28 @@ fn video_index(path: &std::path::Path) -> Option<u32> {
         .strip_prefix("video")?
         .parse()
         .ok()
+}
+
+/// Parse a backend device path such as `/dev/video2` back to its index.
+pub(crate) fn device_index(device: &str) -> Option<usize> {
+    std::path::Path::new(device)
+        .file_name()?
+        .to_str()?
+        .strip_prefix("video")?
+        .parse()
+        .ok()
+}
+
+/// Read the USB vendor/product identity of a V4L2 node from sysfs.
+#[cfg(target_os = "linux")]
+fn usb_id_of(path: &std::path::Path) -> Option<UsbId> {
+    let node = path.file_name()?.to_str()?;
+    let sysfs = std::path::Path::new("/sys/class/video4linux").join(node);
+    let interface = std::fs::canonicalize(sysfs.join("device")).ok()?;
+    let usb = interface.parent()?;
+    let vendor = std::fs::read_to_string(usb.join("idVendor")).ok()?;
+    let product = std::fs::read_to_string(usb.join("idProduct")).ok()?;
+    UsbId::parse(&format!("{}:{}", vendor.trim(), product.trim())).ok()
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -370,6 +408,7 @@ fn list_devices_platform() -> Result<Vec<CameraDevice>, CameraError> {
                 info.human_name()
             },
             detail: info.description().to_owned(),
+            usb_id: None,
         });
     }
     found.sort_by_key(|device| device.index);
@@ -413,6 +452,14 @@ pub enum CameraError {
         /// Device path or name.
         device: String,
         /// Comma-separated available formats.
+        available: String,
+    },
+    /// The selected node cannot capture video (for example a UVC metadata node).
+    #[error("camera `{device}` is not a video-capture node; use one of: {available}")]
+    NotCapture {
+        /// Device path or name.
+        device: String,
+        /// Comma-separated capture devices.
         available: String,
     },
     /// Reading a frame from the device failed.

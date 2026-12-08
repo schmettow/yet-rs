@@ -9,8 +9,10 @@ height = 2560
 fullscreen = true
 
 [camera]
-# The Yet camera is the GEMBIRD/AppoTech UVC device on /dev/video2.
+# The Yet camera is the GEMBIRD/AppoTech UVC device. Its USB identity keeps
+# selection stable when /dev/videoN numbering changes; usb_index is the fallback.
 # It exposes YUYV only and sustained ~26 fps in the SPK-5 measurement.
+usb_id = "1908:2311"
 usb_index = 2
 width = 640
 height = 480

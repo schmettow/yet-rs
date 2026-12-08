@@ -124,7 +124,10 @@ pub fn run_console(options: ConsoleOptions<'_>) -> Result<(), RunError> {
     let experiment_id = prepared.loaded.experiment.id.clone();
     let display = prepared.loaded.config.display.clone();
     let mut camera_config = prepared.loaded.config.camera.clone();
-    let initial_device = options.device.unwrap_or(camera_config.usb_index);
+    let initial_device = crate::live::resolve_device(&camera_config, options.device);
+    if options.device.is_some() {
+        camera_config.usb_id = None;
+    }
     camera_config.usb_index = initial_device;
     let audio_config = prepared.loaded.config.audio.clone();
     let overlay = desktop_overlay::open(&prepared.loaded.config)?;
@@ -642,6 +645,8 @@ fn run_loop<G>(
                 );
             } else {
                 camera_config.usb_index = selected_camera;
+                // An explicit selection overrides the configured stable default.
+                camera_config.usb_id = None;
                 tracker = None;
                 calibration = None;
                 latest_gaze.set(None);
@@ -1304,7 +1309,7 @@ fn start_full_calibration<G>(
     runner: &SessionRunner<'_, std::io::BufWriter<std::fs::File>, EguiPresenter, G>,
     calibration: &mut Option<CalibrationRun>,
     tracker: &mut Option<Tracker>,
-    camera_config: &CameraConfig,
+    camera_config: &mut CameraConfig,
     shared: &Arc<Mutex<ConsoleState>>,
     last_phase: &mut CalibrationPhase,
     last_target: &mut Option<usize>,
@@ -1360,7 +1365,7 @@ fn start_quick_calibration<G>(
     runner: &SessionRunner<'_, std::io::BufWriter<std::fs::File>, EguiPresenter, G>,
     calibration: &mut Option<CalibrationRun>,
     tracker: &mut Option<Tracker>,
-    camera_config: &CameraConfig,
+    camera_config: &mut CameraConfig,
     shared: &Arc<Mutex<ConsoleState>>,
     last_phase: &mut CalibrationPhase,
     last_target: &mut Option<usize>,
@@ -1465,7 +1470,7 @@ fn begin_auto_quick<G>(
     runner: &mut SessionRunner<'_, std::io::BufWriter<std::fs::File>, EguiPresenter, G>,
     calibration: &mut Option<CalibrationRun>,
     tracker: &mut Option<Tracker>,
-    camera_config: &CameraConfig,
+    camera_config: &mut CameraConfig,
     shared: &Arc<Mutex<ConsoleState>>,
     last_phase: &mut CalibrationPhase,
     last_target: &mut Option<usize>,
@@ -1875,13 +1880,20 @@ fn refresh_camera_devices(shared: &Arc<Mutex<ConsoleState>>) {
     }
 }
 
-fn open_tracker(config: &CameraConfig, shared: &Arc<Mutex<ConsoleState>>) -> Option<Tracker> {
+fn open_tracker(config: &mut CameraConfig, shared: &Arc<Mutex<ConsoleState>>) -> Option<Tracker> {
     match Tracker::open(config, None) {
         Ok(tracker) => {
             let info = tracker.info().clone();
             let roi = tracker.roi();
+            let resolved = crate::camera::device_index(&info.device);
+            if let Some(index) = resolved {
+                config.usb_index = index;
+            }
             {
                 let mut console = lock_console(shared);
+                if let Some(index) = resolved {
+                    console.camera_usb_index = index;
+                }
                 console.preview.error = None;
                 console.log(
                     LogLevel::Info,

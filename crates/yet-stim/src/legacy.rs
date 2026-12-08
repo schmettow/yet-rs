@@ -24,12 +24,19 @@ use thiserror::Error;
 
 use crate::config::{
     AppConfig, AudioConfig, CameraConfig, ConfigError, DisplayConfig, OverlayConfig, OverlayMode,
-    PresenterBackend, PresenterConfig,
+    PresenterBackend, PresenterConfig, UsbId,
 };
 use crate::experiment::{
     Block, Experiment, ExperimentError, Stimulus, StimulusId, StimulusKind, Trial,
 };
 use crate::plan::{self, SessionPlan};
+
+/// USB identity of the reference Yet camera (GEMBIRD/AppoTech AX2311).
+///
+/// A Python workspace stores only an unstable `USB` device number. The
+/// prototype was built around the Yet endoscope, so prefer its USB identity
+/// and use `USB` only as a fallback when the camera is not attached.
+const YET_USB_ID: UsbId = UsbId::new(0x1908, 0x2311);
 
 /// Errors from loading a Python `yet_zero` workspace.
 #[derive(Debug, Error)]
@@ -360,8 +367,13 @@ fn machine_config(
     let toml_path = root.join("config.toml");
     if toml_path.is_file() {
         let mut config = crate::config::load(&toml_path)?;
-        if !toml_has_camera_index(&toml_path)? {
+        let has_index = toml_has_camera_key(&toml_path, "usb_index")?;
+        let has_id = toml_has_camera_key(&toml_path, "usb_id")?;
+        if !has_index {
             config.camera.usb_index = usb_index;
+        }
+        if !has_id && !has_index {
+            config.camera.usb_id = Some(YET_USB_ID);
         }
         return Ok(config);
     }
@@ -382,6 +394,7 @@ fn machine_config(
         },
         camera: CameraConfig {
             usb_index,
+            usb_id: Some(YET_USB_ID),
             ..CameraConfig::default()
         },
         presenter: PresenterConfig {
@@ -396,7 +409,7 @@ fn machine_config(
     })
 }
 
-fn toml_has_camera_index(path: &Path) -> Result<bool, LegacyError> {
+fn toml_has_camera_key(path: &Path, key: &str) -> Result<bool, LegacyError> {
     let text = fs::read_to_string(path).map_err(|source| LegacyError::Io {
         path: path.to_path_buf(),
         source,
@@ -407,7 +420,7 @@ fn toml_has_camera_index(path: &Path) -> Result<bool, LegacyError> {
     })?;
     Ok(value
         .get("camera")
-        .and_then(|camera| camera.get("usb_index"))
+        .and_then(|camera| camera.get(key))
         .is_some())
 }
 

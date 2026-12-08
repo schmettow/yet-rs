@@ -12,6 +12,7 @@ height = 2560
 fullscreen = true
 
 [camera]
+usb_id = "1908:2311"
 usb_index = 2
 width = 640
 height = 480

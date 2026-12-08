@@ -303,12 +303,23 @@ pub fn calibrate(
     })
 }
 
+/// The device index an open should try.
+///
+/// An explicit override wins. Otherwise a configured USB identity survives
+/// `/dev/videoN` renumbering and falls back to the stored index when the camera
+/// is not attached.
+pub(crate) fn resolve_device(config: &yet_stim::CameraConfig, device: Option<usize>) -> usize {
+    device
+        .or_else(|| config.usb_id.and_then(crate::camera::resolve_usb_id))
+        .unwrap_or(config.usb_index)
+}
+
 pub(crate) fn capture_config(
     config: &yet_stim::CameraConfig,
     device: Option<usize>,
 ) -> CaptureConfig {
     CaptureConfig {
-        device: device.unwrap_or(config.usb_index),
+        device: resolve_device(config, device),
         width: config.width,
         height: config.height,
         fps: config.fps,
@@ -373,4 +384,43 @@ fn print_report(label: &str, report: CalibrationReport) {
         "{label}: {} samples, RMSE {:.2} px",
         report.samples, report.rmse
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use yet_stim::CameraConfig;
+
+    use super::resolve_device;
+
+    #[test]
+    fn an_explicit_device_overrides_the_configured_identity() {
+        let config = CameraConfig {
+            usb_index: 2,
+            usb_id: Some(yet_stim::UsbId::new(0x1908, 0x2311)),
+            ..CameraConfig::default()
+        };
+
+        assert_eq!(resolve_device(&config, Some(7)), 7);
+    }
+
+    #[test]
+    fn without_a_usb_id_the_stored_index_is_used() {
+        let config = CameraConfig {
+            usb_index: 3,
+            ..CameraConfig::default()
+        };
+
+        assert_eq!(resolve_device(&config, None), 3);
+    }
+
+    #[test]
+    fn a_missing_usb_id_falls_back_to_the_stored_index() {
+        let config = CameraConfig {
+            usb_index: 6,
+            usb_id: Some(yet_stim::UsbId::new(0xffff, 0xffff)),
+            ..CameraConfig::default()
+        };
+
+        assert_eq!(resolve_device(&config, None), 6);
+    }
 }

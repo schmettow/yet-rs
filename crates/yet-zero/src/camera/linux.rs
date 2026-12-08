@@ -6,10 +6,11 @@
 //! no C compiler. The adapter opens the device inside the capture thread, so
 //! the stream is created, read and dropped on one thread.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use linuxvideo::format::{PixFormat, PixelFormat as V4l2PixelFormat};
-use linuxvideo::{BufType, Device, Fract};
+use linuxvideo::{BufType, CapabilityFlags, Device, Fract};
 
 use yet_core::GrayFrame;
 
@@ -22,11 +23,26 @@ pub(super) fn open(
     config: &CaptureConfig,
     counters: Arc<Counters>,
 ) -> Result<Box<dyn CameraSource>, CameraError> {
-    let device_path = format!("/dev/video{}", config.device);
-    let probe = Device::open(&device_path).map_err(|error| CameraError::Open {
-        device: device_path.clone(),
-        message: error.to_string(),
-    })?;
+    let mut device_path = format!("/dev/video{}", config.device);
+    let mut probe = open_device(&device_path)?;
+
+    // A UVC camera exposes a video-capture node and a metadata node. If the
+    // configured index names the latter, follow the capture node of the same
+    // physical camera instead of reporting an empty format list.
+    if !can_capture(&probe) {
+        if let Some(capture) = companion_capture(&probe, &device_path) {
+            device_path = capture;
+            probe = open_device(&device_path)?;
+        }
+    }
+
+    if !can_capture(&probe) {
+        return Err(CameraError::NotCapture {
+            device: device_path,
+            available: capture_devices(),
+        });
+    }
+
     let name = probe
         .capabilities()
         .map(|capabilities| capabilities.card().to_owned())
@@ -62,6 +78,101 @@ pub(super) fn open(
         device: device_path,
         available: String::new(),
     }))
+}
+
+fn open_device(device_path: &str) -> Result<Device, CameraError> {
+    Device::open(device_path).map_err(|error| CameraError::Open {
+        device: device_path.to_owned(),
+        message: error.to_string(),
+    })
+}
+
+/// Whether the node exposes video capture.
+///
+/// A failed capability query is treated as capturable so that negotiation
+/// reports the driver's own error instead of a misleading node-kind error.
+fn can_capture(device: &Device) -> bool {
+    let Ok(capabilities) = device.capabilities() else {
+        return true;
+    };
+    let flags = capabilities.device_capabilities();
+    flags.contains(CapabilityFlags::VIDEO_CAPTURE)
+        || flags.contains(CapabilityFlags::VIDEO_CAPTURE_MPLANE)
+}
+
+/// The capture node belonging to the same physical camera as `probe`.
+fn companion_capture(probe: &Device, own_path: &str) -> Option<String> {
+    let capabilities = probe.capabilities().ok()?;
+    let bus = capabilities.bus_info().to_owned();
+    let own_index = super::video_index(Path::new(own_path))?;
+
+    let mut candidates = Vec::new();
+    for entry in linuxvideo::list().ok()? {
+        let Ok(device) = entry else {
+            continue;
+        };
+        let Ok(capabilities) = device.capabilities() else {
+            continue;
+        };
+        let Ok(path) = device.path() else {
+            continue;
+        };
+        let Some(index) = super::video_index(&path) else {
+            continue;
+        };
+        let flags = capabilities.device_capabilities();
+        let capture = flags.contains(CapabilityFlags::VIDEO_CAPTURE)
+            || flags.contains(CapabilityFlags::VIDEO_CAPTURE_MPLANE);
+        candidates.push((index, capabilities.bus_info().to_owned(), capture));
+    }
+
+    companion_index(own_index, &bus, &candidates).map(|index| format!("/dev/video{index}"))
+}
+
+fn companion_index(own: u32, bus: &str, candidates: &[(u32, String, bool)]) -> Option<u32> {
+    candidates
+        .iter()
+        .filter(|(index, candidate_bus, capture)| *index != own && *capture && candidate_bus == bus)
+        .map(|(index, _, _)| *index)
+        .min()
+}
+
+/// Comma-separated list of capture devices for diagnostics.
+fn capture_devices() -> String {
+    let mut found = Vec::new();
+    if let Ok(entries) = linuxvideo::list() {
+        for entry in entries.flatten() {
+            let Ok(capabilities) = entry.capabilities() else {
+                continue;
+            };
+            let flags = capabilities.device_capabilities();
+            if !flags.contains(CapabilityFlags::VIDEO_CAPTURE)
+                && !flags.contains(CapabilityFlags::VIDEO_CAPTURE_MPLANE)
+            {
+                continue;
+            }
+            let Ok(path) = entry.path() else {
+                continue;
+            };
+            let Some(index) = super::video_index(&path) else {
+                continue;
+            };
+            found.push((
+                index,
+                format!("{} ({})", path.display(), capabilities.card().trim()),
+            ));
+        }
+    }
+    found.sort_by_key(|(index, _)| *index);
+    if found.is_empty() {
+        "none found".to_owned()
+    } else {
+        found
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 fn open_with(
@@ -235,6 +346,25 @@ mod tests {
                 V4l2PixelFormat::MJPG,
             ]
         );
+    }
+
+    #[test]
+    fn a_metadata_node_follows_the_capture_node_of_its_camera() {
+        let candidates = [
+            (0, "usb-1".to_owned(), true),
+            (1, "usb-1".to_owned(), false),
+            (2, "usb-2".to_owned(), true),
+        ];
+
+        assert_eq!(companion_index(1, "usb-1", &candidates), Some(0));
+        assert_eq!(companion_index(3, "usb-1", &candidates), Some(0));
+    }
+
+    #[test]
+    fn a_companion_is_not_invented_across_cameras() {
+        let candidates = [(0, "usb-1".to_owned(), true), (2, "usb-2".to_owned(), true)];
+
+        assert_eq!(companion_index(1, "usb-3", &candidates), None);
     }
 
     #[test]

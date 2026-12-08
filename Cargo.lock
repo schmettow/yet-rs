@@ -4022,7 +4022,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "yet-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "csv",
  "libm",
@@ -4034,7 +4034,7 @@ dependencies = [
 
 [[package]]
 name = "yet-egui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "image",
@@ -4045,7 +4045,7 @@ dependencies = [
 
 [[package]]
 name = "yet-stim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "csv",
  "hound",
@@ -4061,7 +4061,7 @@ dependencies = [
 
 [[package]]
 name = "yet-zero"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "image",

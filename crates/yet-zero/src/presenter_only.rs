@@ -174,7 +174,10 @@ pub fn run_presenter(options: PresenterOptions<'_>) -> Result<(), RunError> {
     // always get back to the desktop; F11 re-enters it.
     display.fullscreen = true;
     let mut camera_config = prepared.loaded.config.camera.clone();
-    let initial_device = options.device.unwrap_or(camera_config.usb_index);
+    let initial_device = crate::live::resolve_device(&camera_config, options.device);
+    if options.device.is_some() {
+        camera_config.usb_id = None;
+    }
     camera_config.usb_index = initial_device;
     let audio_config = prepared.loaded.config.audio.clone();
     let trials = prepared.loaded.plan.trial_count();
